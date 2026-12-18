@@ -1,0 +1,12 @@
+.env
+.env.*
+!.env.example
+
+# Go
+/backend/bin/
+*.test
+*.out
+
+
+# Makefile
+Makefile
