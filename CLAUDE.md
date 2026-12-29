@@ -51,6 +51,13 @@ retenção.
 
   Acesso a dados                      SQL explícito, Repository; **não
                                       usar ORM**
+
+  WebSocket no Go                     `github.com/coder/websocket`
+
+  Segurança do frontend               CSP rígida desde o início (sem
+                                      `unsafe-inline`/`unsafe-eval` em
+                                      produção, `connect-src` restrito
+                                      ao gateway)
   -----------------------------------------------------------------------
 
 O navegador não deve depender de gRPC bidirecional convencional.
@@ -93,8 +100,15 @@ pública RSA-OAEP de cada um. Assim, ambos podem recuperar o histórico.
 
 A assinatura deve cobrir uma representação canônica e versionada do
 envelope, incluindo os campos relevantes (por exemplo: versão, IDs,
-sala, remetente, destinatários, sequência, nonce e ciphertext). Definir
-canonicalização determinística antes de implementar. O servidor pode
+sala, remetente, destinatários, sequência, nonce e ciphertext).
+**Canonicalização decidida: RFC 8785 (JSON Canonicalization Scheme,
+JCS).**
+
+**Sequência vs. assinatura (decidido):** o cliente gera e assina um
+`message_id` único (UUID) e um contador próprio por remetente/sala. A
+sequência da sala (`room_seq`) é atribuída pelo servidor e fica **fora**
+da assinatura; serve para ordenação/paginação. Detecção de replay e
+duplicidade usa `message_id` + contador assinado. O servidor pode
 validar assinatura usando a chave pública registrada, mas isso não
 substitui a verificação de identidade da chave.
 
@@ -112,6 +126,13 @@ substitui a verificação de identidade da chave.
     outro dispositivo, implementar backup exportável protegido por senha
     derivada com Argon2id e AES-256-GCM. A senha/segredo de recuperação
     nunca é enviado ao servidor.
+-   **Fluxo de geração + backup (decidido):** gerar os pares como
+    exportáveis, produzir imediatamente o backup cifrado, e então
+    reimportar as chaves privadas como **não exportáveis** para
+    armazenamento no IndexedDB. O material exportável não deve
+    permanecer em memória/armazenamento após o backup.
+-   Biblioteca para Argon2id (não existe na Web Crypto API): decisão
+    adiada para o marco de criptografia.
 -   Sem chave privada ou backup, histórico cifrado é irrecuperável. Não
     criar chave mestra de recuperação no servidor.
 -   Tratar rotação, revogação e versionamento de chaves explicitamente.
@@ -151,9 +172,20 @@ conexão à identidade autenticada criptograficamente.
 -   IDs únicos e sequência por sala ajudam a detectar duplicação/replay
     e ordenar mensagens.
 -   `typing` e presença são efêmeros; não precisam ser persistidos.
--   Definir claramente o que ocorre quando alguém encerra uma conversa.
-    Não apagar histórico automaticamente sem uma política de produto
-    explícita.
+-   **Encerramento de conversa (decidido):** quando um participante
+    encerra, a sala passa para `closed` e ambos são notificados. A
+    interface exibe um botão para voltar ao início e iniciar nova busca
+    por outro anônimo. A conversa encerrada **permanece salva** e
+    acessível no histórico de cada participante (a partir do marco de
+    persistência; no marco 1, em memória, nada é persistido). Não apagar
+    histórico automaticamente.
+
+### Identidade da conexão antes do marco de identidade
+
+Até o marco 3, cada conexão WebSocket recebe um **ID de sessão efêmero
+gerado pelo servidor** (aleatório, não reaproveitável). O cliente nunca
+declara o próprio ID. No marco 3 esse mecanismo é substituído pela
+identidade pseudônima com proof of possession.
 
 ## 5. Componentes e responsabilidades
 
@@ -361,8 +393,53 @@ shutdown, health checks, timeouts e limites de recursos.
 Em produção, não expor portas de PostgreSQL/Redis publicamente. Segredos
 somente por variáveis/secret manager; `.env` real nunca vai para o Git.
 
-## 14. Regras de trabalho para o Claude Code
+## 14. Identidade visual
 
+Tema escuro, tom discreto ("sussurro"). Usar sempre os tokens abaixo
+como CSS custom properties; não introduzir cores fora da paleta sem
+decisão explícita.
+
+``` css
+:root {
+  /* Backgrounds */
+  --color-background: #111019;
+  --color-surface: #1B1926;
+  --color-surface-secondary: #292638;
+
+  /* Brand */
+  --color-primary: #A78BFA;
+  --color-primary-hover: #C4B5FD;
+
+  /* Text */
+  --color-text-primary: #EAE7F2;
+  --color-text-secondary: #9691A5;
+
+  /* Semantic */
+  --color-success: #86C9A5;
+  --color-warning: #E8B978;
+  --color-error: #E58D98;
+
+  /* Typography */
+  --font-heading: "Sora", sans-serif;
+  --font-body: "Inter", sans-serif;
+}
+```
+
+Fontes servidas localmente (self-hosted, ex.: `next/font`), sem
+requisições a CDNs externos em runtime, para compatibilidade com a CSP e
+privacidade. Slogan: "Conversations without identity."
+
+## 15. Regras de trabalho para o Claude Code
+
+0.  **Confirmação obrigatória antes de criar ou modificar arquivos.**
+    Antes de qualquer criação, edição, remoção ou renomeação de arquivo
+    (código, testes, docs, configs, inclusive este CLAUDE.md), apresente a
+    lista de arquivos afetados e um resumo do que será feito em cada um,
+    e aguarde aprovação explícita do usuário. Leitura, busca e execução
+    de testes/comandos que não alteram arquivos não precisam de
+    confirmação. Uma aprovação vale apenas para o conjunto de mudanças
+    apresentado; mudanças adicionais ou diferentes exigem nova
+    confirmação.
 1.  **Baby steps:** implemente uma mudança pequena por vez. Não avance
     para o próximo marco sem validar o atual.
 2.  Antes de alterar código, inspecione a estrutura e os padrões
@@ -392,7 +469,7 @@ somente por variáveis/secret manager; `.env` real nunca vai para o Git.
     testes executados e próximos passos. Não declarar testes como
     executados se não foram.
 
-## 15. Fora do escopo inicial
+## 16. Fora do escopo inicial
 
 -   Cadastro por e-mail, telefone ou senha.
 -   Perfis civis e verificação de identidade.
