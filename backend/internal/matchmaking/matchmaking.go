@@ -1,6 +1,7 @@
 // Package matchmaking implements the random 1:1 pairing queue. In milestone 1
 // the queue is in memory; pairing is atomic because the whole
 // check-pick-create sequence runs under a single lock.
+// modificar e verificar a segurança do matchmaking
 package matchmaking
 
 import (
