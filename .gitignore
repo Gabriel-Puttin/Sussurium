@@ -2,11 +2,15 @@
 .env.*
 !.env.example
 
+# Makefile
+Makefile
+
 # Go
 /backend/bin/
 *.test
 *.out
 
-
-# Makefile
-Makefile
+# Node / Next.js
+node_modules/
+.next/
+*.tsbuildinfo
